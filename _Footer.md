@@ -1,3 +1,3 @@
 <p align="center">
-  <img src="https://github.com/makerdao/dss-conduits/assets/44272939/88576038-e2e5-42c8-a8da-fecc2229db0c" height="50" />
+  <img src="https://github.com/makerdao/dss-conduits/assets/44272939/88576038-e2e5-42c8-a8da-fecc2229db0c" height="10" />
 </p>
