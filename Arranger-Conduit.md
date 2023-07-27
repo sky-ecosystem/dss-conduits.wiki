@@ -1,5 +1,3 @@
-## ArrangerConduit
-
 The ArrangerConduit is a Conduit that allows for an elected actor (`arranger`) to deploy capital after drawing funds from the Conduit.
 
 The figure below outlines the relationship between the ArrangerConduit and all external actors and contracts. The ArrangerConduit is intended to be a singleton contract for each Arranger, allowing multiple `operator`s to use the same ArrangerConduit, and allowing each Arranger to only have to interface with one Conduit contract and interact with multiple `operator`s.
