@@ -1,4 +1,4 @@
-The ArrangerConduit is a Conduit that allows for an elected actor (`arranger`) to deploy capital after drawing funds from the Conduit.
+The ArrangerConduit is a Conduit that allows for an elected and trusted actor (`arranger`) to deploy capital after drawing funds from the Conduit.
 
 The figure below outlines the relationship between the ArrangerConduit and all external actors and contracts. The ArrangerConduit is intended to be a singleton contract for each `arranger`, allowing multiple `operator`s to use the same ArrangerConduit, and allowing each Arranger to only have to interface with one Conduit contract and interact with multiple `operator`s. For each ArrangerConduit, there can be many `broker`s that can receive funds when `drawFunds` is called by the Arranger. These addresses are also used to directly transfer funds into the ArrangerConduit to facilitate FundRequests. Storage is updated in the ArrangerConduit by the `arranger` after funds are transferred by `broker`s.
 
@@ -11,7 +11,9 @@ The `BufferRegistry` will exist as a singleton contract for all Conduits, allowi
 </p>
 
 ## Glossary
-- `arranger`: The elected actor that can draw funds from the Conduit and send them to `broker`s to allocate them to strategies.
+- `arranger`: The elected and trusted actor that can:
+  - Draw funds from the Conduit and send them to `broker`s to allocate them to strategies.
+  - Return funds to the Conduit to fulfill a specific fund request that is made for an `ilk`.
 - `broker`: An address that can receive funds from the Conduit when drawn by the `arranger`.
 - `buffer`: The address of the `buffer` contract for a given `ilk`. `buffer` contracts are where funds are sourced from.
 - `ilk`: Unique identifier for a given Allocator SubDAO.
@@ -41,14 +43,14 @@ The `arranger` is the elected actor that can draw funds from the Conduit and sen
   - `returnFunds`
 
 ### `broker`
-A `broker` is an elected actor that can receive drawn funds from the Conduit when the  `arranger` calls `drawFunds`
-  - `drawFunds`
-  - `returnFunds`
+A `broker` is an elected actor that can receive drawn funds from the Conduit when the `arranger` calls `drawFunds`. This is not technically enforced but it is operationally intended that this actor will be the address that transfers the funds before `returnFunds` is called by the `arranger`.
 
 ### `ilkAuth` (`operator`)
 `ilkAuth` is a custom role that is configured by the `ilk` administrator. The `ilkAuth` can do the following actions on behalf of a given `ilk`:
   - `deposit`
   - `withdraw`
+  - `requestFunds`
+  - `cancelFundRequest`
 
 An `operator` **CANNOT** perform these actions for any other `ilk` than its own.
 
@@ -65,7 +67,7 @@ These values are analogous to ERC20 `balanceOf` in that they track positions for
 - `totalRequestedFunds(asset)`
 - `totalWithdrawableFunds(asset)`
 
-In addition, there is a function `availableFunds(asset)` that will return the amount of unencumbered funds available in the contract. These funds can be used to `drawFunds` or `returnFunds` and can only be handled by the `arranger`. This funciton is defined as:
+In addition, there is a function `availableFunds(asset)` that will return the amount of unencumbered funds available in the contract. These funds can be used to `drawFunds` or `returnFunds` and can only be handled by the `arranger`. This function is defined as:
 
 $$ availableFunds(asset) = asset.balanceOf(arrangerConduit) - totalWithdrawableFunds(asset) $$
 
@@ -89,7 +91,7 @@ All of the functions below can only be called by an `operator` for a given `ilk`
 - This function will push a new `FundRequest` struct to the array of `FundRequests`.
 - This function will increase the `requestedFunds` and `totalRequestedFunds` for the given `ilk` and `asset`.
 - The `FundRequest` will be in a `PENDING` state until the `arranger` fulfills the request.
-- The `FundRequest` can contain arbitraty `info` that is specified by the `operator` to communicate information about how to perform the returning of funds. This can include information such as time preferance and slippage tolerance.
+- The `FundRequest` can contain arbitrary `info` that is specified by the `operator` to communicate information about how to perform the returning of funds. This can include information such as time preference and slippage tolerance.
 
 #### `cancelFundRequest`
 - The `cancelFundRequest` function allows an `operator` to cancel a `FundRequest` that has not yet been fulfilled by the `arranger`.
@@ -101,7 +103,7 @@ All of the functions below can only be called by the `arranger`.
 
 ### `drawFunds`
 - The `drawFunds` function allows the `arranger` to draw funds from the Arranger Conduit and send them to a whitelisted `broker`.
-- This function does not update any state. The reason that `deposits` and `totalDeposits` is not decremented is because the `arranger` is withdrawing the funds in aggregate on behalf of all `ilk`s simulatenously. There is no information available on which `ilk` the funds are being withdrawn for.
+- This function does not update any state. The reason that `deposits` and `totalDeposits` is not decremented is because the `arranger` is withdrawing the funds in aggregate on behalf of all `ilk`s simultaneously. There is no information available on which `ilk` the funds are being withdrawn for.
 - This function will push funds from the ArrangerConduit into the specified `broker`'s address.
 
 ### `returnFunds`
@@ -124,4 +126,19 @@ All of the functions below can only be called by the `arranger`.
 ### `setBroker`
 - The `setBroker` function allows `wards` to add or remove a `broker` for a given `asset` to the `isBroker` whitelist.
 
+## Security/Trust Assumptions
+1. The `arranger` is a highly secure address that will not be compromised.
+2. The `arranger` will act in the best interest of the `ilk`s, deploying funds into strategies that will earn yield in accordance with the relevant legal agreement(s) that correspond to the ArrangerConduit strategy.
+
 ## Invariants
+These invariants apply to all assets in all scenarios. More invariants can be found in the invariant testing suite [here](https://github.com/makerdao/dss-conduits/blob/master/test/arranger-conduit/invariants/InvariantTestBase.t.sol).
+
+$$ totalDeposits[asset] = \sum_{n=0}^{numIlks}{deposits[asset][ilk]} $$
+
+$$ totalRequestedFunds[asset] = \sum_{n=0}^{numIlks}{requestedFunds[asset][ilk]} $$
+
+$$ totalWithdrawableFunds[asset] = \sum_{n=0}^{numIlks}{withdrawableFunds[asset][ilk]} $$
+
+$$ totalWithdrawals[asset] = \sum_{n=0}^{numIlks}{withdrawals[asset][ilk]} $$
+
+$$ asset.balanceOf(conduit) \ge conduit.totalWithdrawableFunds(asset) $$
